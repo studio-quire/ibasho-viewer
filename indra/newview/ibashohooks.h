@@ -46,6 +46,18 @@ namespace ibasho
     void onObjectIM(const LLUUID& object_id, const LLUUID& owner_id, const std::string& name,
                     const std::string& message, const std::string& slurl);
 
+    // Voice calls (ibashoim.cpp). An invitation whose incoming-call window has just been asked for (one to one,
+    // group or conference; `payload` is the window's key): kept so IbashoIM answer can accept or decline it, and
+    // posted as {event: "call", state: "ringing"}.
+    void onIncomingCall(const LLSD& payload);
+    // An invitation answered, however that came about (IbashoIM answer, the window's buttons, the viewer
+    // declining by itself); `response` as LLIncomingCallDialog::processCallResponse takes it (1 declines).
+    void onCallResponse(S32 response, const LLSD& payload);
+    // IbashoCallMic: whether a one-to-one call turns the microphone on by itself, as Linden Lab's viewer does.
+    bool callMicOn();
+    // IbashoAgent follow (ibashomove.cpp) ends when something else takes over the avatar's walking.
+    void endFollow(const std::string& reason);
+
     // Read the message currently being handled; called from LLSelectMgr's handlers.
     void onObjectProperties(LLMessageSystem* msg, S32 block);
     void onObjectPropertiesFamily(LLMessageSystem* msg);

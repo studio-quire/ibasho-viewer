@@ -23,8 +23,10 @@
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
  *
- * Modified for Ibasho (2026-10-10, 2026-10-22): hooks: incoming and outgoing IMs are posted to
- * IbashoEvents; outgoing IMs count toward the daily message limit. Changes are marked "Ibasho".
+ * Modified for Ibasho (2026-10-10, 2026-10-22, 2026-12-07): hooks: incoming and outgoing IMs are posted to
+ * IbashoEvents; outgoing IMs count toward the daily message limit; incoming voice calls and their answers
+ * are reported to the IbashoIM API, which also decides how long a call rings (IbashoCallRingTime).
+ * Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
@@ -2905,6 +2907,9 @@ bool LLIncomingCallDialog::postBuild()
     {
         mLifetimeTimer.stop();
     }
+    // Ibasho: how long a call rings is IbashoCallRingTime's to say (ibashoim.cpp). This timer only runs while
+    // the window is drawn, and declines the call after 30 s.
+    mLifetimeTimer.stop();
 
     //it's not possible to connect to existing Ad-Hoc/Group chat through incoming ad-hoc call
     bool is_avatar = LLVoiceClient::getInstance()->isParticipantAvatar(session_id);
@@ -2981,6 +2986,8 @@ void LLIncomingCallDialog::processCallResponse(S32 response, const LLSD &payload
 {
     if (!gIMMgr || gDisconnected)
         return;
+
+    ibasho::onCallResponse(response, payload); // Ibasho
 
     LLUUID session_id = payload["session_id"].asUUID();
     LLUUID caller_id = payload["caller_id"].asUUID();
@@ -3646,6 +3653,7 @@ void LLIMMgr::inviteToSession(
         else
         {
             LLFloaterReg::showInstance("incoming_call", payload, false);
+            ibasho::onIncomingCall(payload); // Ibasho
         }
 
         // Add the caller to the Recent List here (at this point
@@ -3668,6 +3676,7 @@ void LLIMMgr::onInviteNameLookup(LLSD payload, const LLUUID& id, const LLAvatarN
     std::string notify_box_type = payload["notify_box_type"].asString();
 
     LLFloaterReg::showInstance("incoming_call", payload, false);
+    ibasho::onIncomingCall(payload); // Ibasho
 }
 
 //*TODO disconnects all sessions

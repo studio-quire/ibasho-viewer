@@ -62,6 +62,8 @@ namespace ibasho
     void move(const LLSD& request);
     void stopMove(const LLSD& request);
     void probeGround(const LLSD& request);
+    void follow(const LLSD& request);
+    void following(const LLSD& request);
 
     // ibasholimits.cpp: a notice plus an IbashoEvents {event: "refused", what, reason}; and today's
     // message count {date, count, max, left}.

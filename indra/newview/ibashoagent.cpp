@@ -1244,8 +1244,26 @@ public:
             "{event: \"move_done\", id, reason (time|stop|replaced|locked), secs, moved (m), pos, ...}.",
             [](const LLSD& data) { ibasho::move(data); });
         add("stop",
-            "Stop the current move now. Replies {was_moving, pos, ...} (the move_done info if it was moving).",
+            "Stop the current move now, and stop following. Replies {was_moving, was_following, pos, ...}\n"
+            "(the move_done info if it was moving).",
             [](const LLSD& data) { ibasho::stopMove(data); });
+        add("follow",
+            "Keep walking after [\"id\"] (an avatar, or any object in view) until told to stop: whenever they\n"
+            "get more than [\"distance\"] m away (default 2.5, 0.5 to 30) I go after them, running when well\n"
+            "behind, and flying when they do unless [\"fly\"] is false. Stands me up first if I'm sitting.\n"
+            "Replies {following: true, id, name, distance, fly, dist, pos}, or {error} when they aren't in view.\n"
+            "It ends with stop, a move, a walk (LLAgent startAutoPilot), another follow, when I sit down, when\n"
+            "I get no nearer for 8 s or so (stuck), or when they stay out of view (a teleport, a logout, too far)\n"
+            "for IbashoFollowLostTime seconds (120); back in view sooner, I carry on after them. Posts\n"
+            "IbashoEvents {event: \"follow\", state: lost | found | ended, id, name, secs, dist, pos, and for\n"
+            "ended a reason: stop replaced sat stuck lost locked}.",
+            [](const LLSD& data) { ibasho::follow(data); },
+            llsd::map("id", LLSD()));
+        add("following",
+            "Reply {following: false}, or {following: true, id, name, distance, fly, secs, state (near, moving\n"
+            "or lost), dist, pos}.",
+            [](const LLSD& data) { ibasho::following(data); },
+            llsd::map("reply", LLSD()));
         add("probeGround",
             "What's underfoot at [\"points\"] [[x, y], ...] (region coordinates, at most 256): replies {feet (my\n"
             "feet's height), points: [{terrain, water, hit}]}. hit: the highest object surface under the point\n"

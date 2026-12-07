@@ -1,7 +1,8 @@
 /**
  * @file   ibashomove.cpp
  * @brief  IbashoAgent move/stop: hold the avatar's movement controls for a while, as held keys do,
- *         without needing keyboard focus. Written by Claude Opus 5.5, 2026-10-10.
+ *         without needing keyboard focus. Written by Claude Opus 5.5, 2026-10-10. probeGround; and
+ *         follow: keep walking after someone (2026-12-07).
  *
  * $LicenseInfo:firstyear=2026&license=viewerlgpl$
  * Ibasho viewer source code: an addition to the Second Life Viewer Source Code
@@ -29,11 +30,14 @@
 
 #include "llagent.h"
 #include "llagentcamera.h"
+#include "llavatarnamecache.h"
 #include "lleventapi.h"
 #include "llevents.h"
 #include "llsdutil.h"
 #include "llsdutil_math.h"
 #include "lltimer.h"
+#include "llviewercontrol.h"
+#include "llviewerobjectlist.h"
 #include "llviewerregion.h"
 #include "llvoavatarself.h"
 #include "llworld.h"
@@ -148,6 +152,242 @@ namespace
     }
 }
 
+// follow (2026-12-07, Claude Opus 5.5): keep walking after someone. LLAgent's own follow autopilot is one walk:
+// it ends on reaching its stop distance, after 1.5 s in all of not closing in (2.5 s flying; someone walking
+// away at my own pace runs that out), or when the leader leaves the object list. So an idle callback starts it
+// again whenever they've moved off, and afresh every second while it runs, which zeroes its no-progress count.
+// Out of view (a teleport, a logout, too far to see) the follow waits IbashoFollowLostTime for them to show up
+// again, so taking their teleport offer carries on after them.
+namespace
+{
+    constexpr F32 FOLLOW_SLACK = 1.f;     // m they may drift past the distance before I set off again
+    constexpr F64 FOLLOW_AGAIN = 1.0;     // s between fresh starts of the autopilot while under way
+    constexpr F64 FOLLOW_STUCK = 8.0;     // s out of reach in which I end up neither nearer nor elsewhere: stuck
+    constexpr F64 FOLLOW_LOST_SAY = 4.0;  // s out of view before saying so
+    constexpr F32 FOLLOW_RUN = 8.f;       // m behind the distance: run
+    constexpr F32 FOLLOW_WALK = 3.f;      // m behind the distance: walk again
+
+    struct Follow
+    {
+        LLUUID leader;
+        bool avatar = false;
+        F32 distance = 2.5f;
+        bool fly = true;
+        F64 start = 0.0, armed = 0.0, lost_since = 0.0;
+        F64 try_since = 0.0; // while they're out of reach: where I was and how far behind when this stretch began
+        LLVector3d try_pos;
+        F32 try_behind = 0.f;
+        bool lost_said = false, running = false, getting_up = false, was_flying = false;
+    };
+    Follow sFollow;
+    bool sFollowing = false;
+    bool sFollowHooked = false;
+
+    LLViewerObject* followLeader()
+    {
+        LLViewerObject* leader = gObjectList.findObject(sFollow.leader);
+        return leader && !leader->isDead() ? leader : nullptr;
+    }
+
+    LLSD followInfo()
+    {
+        LLSD out = llsd::map("id", sFollow.leader, "distance", sFollow.distance, "fly", sFollow.fly,
+                             "secs", LLTimer::getTotalSeconds().value() - sFollow.start);
+        LLAvatarName av_name;
+        if (sFollow.avatar && LLAvatarNameCache::get(sFollow.leader, &av_name))
+            out["name"] = av_name.getDisplayName();
+        if (LLViewerObject* leader = followLeader())
+        {
+            const LLVector3d there = leader->getPositionGlobal();
+            out["dist"] = dist_vec(there, gAgent.getPositionGlobal());
+            out["pos"] = ll_sd_from_vector3(gAgent.getPosAgentFromGlobal(there));
+        }
+        return out;
+    }
+
+    void followWalk()
+    {
+        if (sFollow.running && !gAgent.getAlwaysRun())
+        {
+            gAgent.clearRunning();
+            gAgent.sendWalkRun(false);
+        }
+        sFollow.running = false;
+    }
+
+    void finishFollow(const std::string& reason)
+    {
+        if (!sFollowing)
+            return;
+        sFollowing = false;
+        followWalk();
+        // my walk after them ends here, also when another walk replaces it: the autopilot keeps its leader
+        // across a new start, and would steer that walk to them
+        if (gAgent.getAutoPilot() && gAgent.getAutoPilotLeaderID() == sFollow.leader)
+            gAgent.stopAutoPilot();
+        LLSD info = followInfo();
+        info["state"] = "ended";
+        info["reason"] = reason;
+        postEvent("follow", info);
+    }
+
+    void followIdle()
+    {
+        if (!sFollowing || !isAgentAvatarValid() || !gAgent.getRegion()
+            || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE)
+            return;
+        const F64 now = LLTimer::getTotalSeconds().value();
+        if (gAgent.isMovementLocked())
+            return finishFollow("locked");
+        if (gAgentAvatarp->isSitting())
+        {
+            if (!sFollow.getting_up || now - sFollow.start > 5.0)
+                finishFollow("sat");
+            return;
+        }
+        sFollow.getting_up = false;
+
+        LLViewerObject* leader = followLeader();
+        if (!leader)
+        {
+            sFollow.try_since = 0.0;
+            if (sFollow.lost_since == 0.0)
+                sFollow.lost_since = now;
+            const F64 gone = now - sFollow.lost_since;
+            if (gone > (F64)gSavedSettings.getS32("IbashoFollowLostTime"))
+                return finishFollow("lost");
+            if (!sFollow.lost_said && gone > FOLLOW_LOST_SAY)
+            {
+                sFollow.lost_said = true;
+                followWalk();
+                LLSD info = followInfo();
+                info["state"] = "lost";
+                info["looking_for"] = gSavedSettings.getS32("IbashoFollowLostTime");
+                postEvent("follow", info);
+            }
+            return;
+        }
+        if (sFollow.lost_said)
+        {
+            LLSD info = followInfo();
+            info["state"] = "found";
+            postEvent("follow", info);
+        }
+        sFollow.lost_since = 0.0;
+        sFollow.lost_said = false;
+
+        const bool piloting = gAgent.getAutoPilot();
+        if (piloting && gAgent.getAutoPilotLeaderID() != sFollow.leader)
+            return finishFollow("replaced"); // a walk of the viewer's own (to a seat, say)
+
+        const LLVector3d here = gAgent.getPositionGlobal();
+        const F32 behind = (F32)dist_vec(leader->getPositionGlobal(), here) - sFollow.distance;
+        if (behind <= (piloting ? 0.f : FOLLOW_SLACK))
+        {
+            // with them. Come down if the autopilot took me up and they're on the ground.
+            sFollow.try_since = 0.0;
+            followWalk();
+            if (gAgent.getFlying() && !sFollow.was_flying && !piloting && leader->isAvatar()
+                && !static_cast<LLVOAvatar*>(leader)->mInAir)
+                gAgent.setFlying(false);
+            return;
+        }
+
+        if (!sFollow.running && behind > FOLLOW_RUN && !gAgent.getRunning())
+        {
+            gAgent.setRunning();
+            gAgent.sendWalkRun(true);
+            sFollow.running = true;
+        }
+        else if (sFollow.running && behind < FOLLOW_WALK)
+        {
+            followWalk();
+        }
+        if (!piloting || now - sFollow.armed > FOLLOW_AGAIN)
+        {
+            gAgent.startFollowPilot(sFollow.leader, sFollow.fly, sFollow.distance);
+            sFollow.armed = now;
+        }
+        // Stuck: a stretch of FOLLOW_STUCK seconds that leaves me within 3 m of where it began and no nearer to
+        // them. (Under someone hovering out of reach the autopilot keeps shuffling about, so standing still
+        // isn't the test; and walking far without gaining is what following a walker looks like.)
+        if (sFollow.try_since == 0.0 || now - sFollow.try_since > FOLLOW_STUCK)
+        {
+            if (sFollow.try_since != 0.0 && dist_vec(here, sFollow.try_pos) < 3.0
+                && behind > sFollow.try_behind - 1.f)
+                return finishFollow("stuck");
+            sFollow.try_since = now;
+            sFollow.try_pos = here;
+            sFollow.try_behind = behind;
+        }
+    }
+}
+
+void endFollow(const std::string& reason)
+{
+    finishFollow(reason);
+}
+
+void follow(const LLSD& data)
+{
+    if (!isAgentAvatarValid() || !gAgent.getRegion())
+        return replyTo(data, llsd::map("error", "no avatar"));
+    const LLUUID id = data["id"].asUUID();
+    if (id.isNull() || id == gAgentID)
+        return replyTo(data, llsd::map("error", "id: an avatar or object to follow"));
+    LLViewerObject* leader = gObjectList.findObject(id);
+    if (!leader || leader->isDead())
+        return replyTo(data, llsd::map("error", "not in view (not here, or too far to see)"));
+    if (gAgent.isMovementLocked())
+        return replyTo(data, llsd::map("error", "movement is locked"));
+
+    if (sActive)
+        finish("replaced");
+    finishFollow("replaced");
+    if (gAgent.getAutoPilot())
+        gAgent.stopAutoPilot();
+    if (!sFollowHooked)
+    {
+        sFollowHooked = true;
+        onIdle(followIdle);
+    }
+
+    Follow f;
+    f.leader = id;
+    f.avatar = leader->isAvatar();
+    if (data.has("distance"))
+        f.distance = llclamp((F32)data["distance"].asReal(), 0.5f, 30.f);
+    f.fly = !data.has("fly") || data["fly"].asBoolean();
+    f.start = LLTimer::getTotalSeconds().value();
+    f.was_flying = gAgent.getFlying();
+    gAgent.clearAFK();
+    if (gAgentAvatarp->isSitting())
+    {
+        f.getting_up = true;
+        gAgent.standUp();
+    }
+    sFollow = f;
+    sFollowing = true;
+
+    LLSD out = followInfo();
+    out["following"] = true;
+    replyTo(data, out);
+}
+
+void following(const LLSD& data)
+{
+    LLSD out = llsd::map("following", sFollowing);
+    if (sFollowing)
+    {
+        out = followInfo();
+        out["following"] = true;
+        const bool seen = followLeader() != nullptr;
+        out["state"] = !seen ? "lost"
+                     : out["dist"].asReal() - sFollow.distance <= FOLLOW_SLACK ? "near" : "moving";
+    }
+    replyTo(data, out);
+}
+
 void move(const LLSD& data)
 {
     if (!isAgentAvatarValid() || !gAgent.getRegion())
@@ -165,6 +405,7 @@ void move(const LLSD& data)
 
     if (sActive)
         finish("replaced");
+    finishFollow("replaced");
     if (!sHooked)
     {
         sHooked = true;
@@ -213,9 +454,12 @@ void move(const LLSD& data)
 void stopMove(const LLSD& data)
 {
     bool was = sActive;
+    bool was_following = sFollowing;
     finish("stop");
+    finishFollow("stop");
     LLSD out = was ? *sMove.done : where();
     out["was_moving"] = was;
+    out["was_following"] = was_following;
     sendReply(out, data);
 }
 

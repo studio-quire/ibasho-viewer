@@ -1,5 +1,5 @@
 <?xml version="1.0" ?>
-<!-- Modified for Ibasho (2026-10-10, 2026-10-11, 2026-10-22, 2026-10-23, 2026-11-02, 2026-11-03): settings for the Ibasho LEAP APIs and limits (IbashoMaxPayment, IbashoMaxSessionSpend, IbashoMaxUploadCost, IbashoSpectator, IbashoNoActivate, IbashoMaxMessagesPerDay, IbashoAllowLandBuy, IbashoAllowCurrencyBuy; for servers: IbashoMaxFPS, IbashoIdleFPS, IbashoIdleAfter, IbashoNoWebPlugin, IbashoTextureBudget, IbashoTrimMemory); Report Bug goes to Ibasho's issue tracker (ReportBugURL); no release notes pop up (UpdaterShowReleaseNotes). Changes are marked "Ibasho". -->
+<!-- Modified for Ibasho (2026-10-10, 2026-10-11, 2026-10-22, 2026-10-23, 2026-11-02, 2026-11-03, 2026-12-07): settings for the Ibasho LEAP APIs and limits (IbashoMaxPayment, IbashoMaxSessionSpend, IbashoMaxUploadCost, IbashoSpectator, IbashoNoActivate, IbashoMaxMessagesPerDay, IbashoAllowLandBuy, IbashoAllowCurrencyBuy, IbashoCallRingTime, IbashoCallMic, IbashoFollowLostTime; for servers: IbashoMaxFPS, IbashoIdleFPS, IbashoIdleAfter, IbashoNoWebPlugin, IbashoTextureBudget, IbashoTrimMemory); Report Bug goes to Ibasho's issue tracker (ReportBugURL); no release notes pop up (UpdaterShowReleaseNotes). Changes are marked "Ibasho". -->
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:noNamespaceSchemaLocation="llsd.xsd">
 <map>
@@ -11981,6 +11981,39 @@
       <string>S32</string>
       <key>Value</key>
       <integer>3000</integer>
+    </map>
+    <key>IbashoCallRingTime</key>
+    <map>
+      <key>Comment</key>
+      <string>Ibasho: seconds a one-to-one voice call rings before the viewer declines it by itself (Linden Lab's viewer: 30, and only while the call's window is drawn). 0 = until it's answered.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>120</integer>
+    </map>
+    <key>IbashoCallMic</key>
+    <map>
+      <key>Comment</key>
+      <string>Ibasho: a one-to-one voice call turns the microphone on by itself, as in Linden Lab's viewer. Off: it stays off until someone turns it on (the Speak button).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>IbashoFollowLostTime</key>
+    <map>
+      <key>Comment</key>
+      <string>Ibasho: seconds IbashoAgent follow keeps looking for someone who has gone out of view (a teleport, a logout, too far) before it ends. If they come back into view sooner, it carries on after them.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>120</integer>
     </map>
     <key>IbashoAllowLandBuy</key>
     <map>

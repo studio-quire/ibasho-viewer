@@ -38,10 +38,12 @@ indra/newview/VIEWER_VERSION.txt
     Modified for Ibasho (2026-10-22, 2026-11-03): Ibasho's own version number (a data file read by
     CMake).
 indra/newview/app_settings/settings.xml
-    Modified for Ibasho (2026-10-10, 2026-10-11, 2026-10-22, 2026-10-23, 2026-11-02, 2026-11-03):
+    Modified for Ibasho (2026-10-10, 2026-10-11, 2026-10-22, 2026-10-23, 2026-11-02, 2026-11-03,
+    2026-12-07):
     settings for the Ibasho LEAP APIs and limits (IbashoMaxPayment, IbashoMaxSessionSpend,
     IbashoMaxUploadCost, IbashoSpectator, IbashoNoActivate, IbashoMaxMessagesPerDay,
-    IbashoAllowLandBuy, IbashoAllowCurrencyBuy) and for running on servers (IbashoMaxFPS,
+    IbashoAllowLandBuy, IbashoAllowCurrencyBuy, IbashoCallRingTime, IbashoCallMic,
+    IbashoFollowLostTime) and for running on servers (IbashoMaxFPS,
     IbashoIdleFPS, IbashoIdleAfter, IbashoNoWebPlugin, IbashoTextureBudget, IbashoTrimMemory);
     Report Bug goes to Ibasho's issue tracker (ReportBugURL); no release notes pop up
     (UpdaterShowReleaseNotes).
@@ -82,6 +84,8 @@ indra/newview/licenses-win32.txt
     Modified for Ibasho (2026-10-23): entries for software Ibasho doesn't include removed (the
     Logitech LCD SDK, FSI FontShop's Meta fonts, glh, Kakadu's JPEG2000, xmlrpc-epi, google-
     perftools) and OpenJPEG's license added (a data file, packaged as licenses.txt).
+indra/newview/llagentlistener.cpp
+    Modified for Ibasho (2026-12-07): starting or stopping the autopilot ends an IbashoAgent follow.
 indra/newview/llappviewer.cpp
     Modified for Ibasho (2026-10-22, 2026-10-23, 2026-11-02): the app folder is named Ibasho; the
     splash text uses the app name; no update checks with Linden Lab's update service; no LibVLC; the
@@ -124,8 +128,10 @@ indra/newview/llimprocessing.cpp
     Modified for Ibasho (2026-10-10, 2026-10-22): hook: IMs from objects are posted to
     IbashoEvents.
 indra/newview/llimview.cpp
-    Modified for Ibasho (2026-10-10, 2026-10-22): hooks: incoming and outgoing IMs are posted to
-    IbashoEvents; outgoing IMs count toward the daily message limit.
+    Modified for Ibasho (2026-10-10, 2026-10-22, 2026-12-07): hooks: incoming and outgoing IMs are
+    posted to IbashoEvents; outgoing IMs count toward the daily message limit; incoming voice calls
+    and their answers are reported to the IbashoIM API, which also decides how long a call rings
+    (IbashoCallRingTime).
 indra/newview/llmodelpreview.h
     Modified for Ibasho (2026-10-17, 2026-10-22): a friend declaration for IbashoAgent uploadMesh.
 indra/newview/llpanellogin.cpp
@@ -160,6 +166,9 @@ indra/newview/llviewertexture.cpp
 indra/newview/llviewerwindow.cpp
     Modified for Ibasho (2026-10-11, 2026-10-22, 2026-11-02): hook: spectator mode is set up before
     the window exists; no web floaters preloaded without the web plugin (IbashoNoWebPlugin).
+indra/newview/llvoicechannel.cpp
+    Modified for Ibasho (2026-12-07): a one-to-one voice call no longer turns the microphone on by
+    itself unless IbashoCallMic says so.
 indra/newview/llvopartgroup.cpp
     Modified for Ibasho (2026-10-13, 2026-10-22): hooks that leave chosen avatars out of the
     window's frames (IbashoAgent hideAvatars).

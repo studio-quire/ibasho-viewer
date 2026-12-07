@@ -22,11 +22,15 @@
  *
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
+ *
+ * Modified for Ibasho (2026-12-07): a one-to-one voice call no longer turns the microphone on by itself
+ * unless IbashoCallMic says so. Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
 
 #include "llagent.h"
+#include "ibashohooks.h" // Ibasho
 #include "llfloaterreg.h"
 #include "llimview.h"
 #include "llnotifications.h"
@@ -538,7 +542,7 @@ void LLVoiceChannelGroup::handleStatusChange(EStatusType type)
         mIsRetrying = false;
 
         // Mic default state is OFF on initiating/joining Ad-Hoc/Group calls. It's on for P2P using the AdHoc infra.
-        LLVoiceClient::getInstance()->setUserPTTState(mIsP2P);
+        LLVoiceClient::getInstance()->setUserPTTState(mIsP2P && ibasho::callMicOn()); // Ibasho: off unless IbashoCallMic
         break;
     default:
         break;
@@ -884,7 +888,8 @@ void LLVoiceChannelP2P::activate()
         addToTheRecentPeopleList();
 
         //Default mic is ON on initiating/joining P2P calls
-        if (!LLVoiceClient::getInstance()->getUserPTTState() && LLVoiceClient::getInstance()->getPTTIsToggle())
+        if (ibasho::callMicOn() // Ibasho: off unless IbashoCallMic
+            && !LLVoiceClient::getInstance()->getUserPTTState() && LLVoiceClient::getInstance()->getPTTIsToggle())
         {
             LLVoiceClient::getInstance()->inputUserControlState(true);
         }

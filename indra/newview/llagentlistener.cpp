@@ -24,12 +24,16 @@
  *
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
+ *
+ * Modified for Ibasho (2026-12-07): starting or stopping the autopilot ends an IbashoAgent follow.
+ * Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
 
 #include "llagentlistener.h"
 
+#include "ibashohooks.h" // Ibasho
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llavatarname.h"
@@ -406,6 +410,7 @@ void LLAgentListener::getPosition(const LLSD& event_data) const
 
 void LLAgentListener::startAutoPilot(LLSD const & event_data)
 {
+    ibasho::endFollow("replaced"); // Ibasho
     LLQuaternion* target_rotation = NULL;
     if (event_data.has("target_rotation"))
     {
@@ -490,6 +495,7 @@ void LLAgentListener::getAutoPilot(const LLSD& event_data) const
 
 void LLAgentListener::startFollowPilot(LLSD const & event_data)
 {
+    ibasho::endFollow("replaced"); // Ibasho
     Response response(LLSD(), event_data);
     LLUUID target_id;
 
@@ -558,6 +564,7 @@ void LLAgentListener::setAutoPilotTarget(LLSD const & event_data) const
 
 void LLAgentListener::stopAutoPilot(LLSD const & event_data) const
 {
+    ibasho::endFollow("stop"); // Ibasho
     bool user_cancel = false;
     if (event_data.has("user_cancel"))
     {
