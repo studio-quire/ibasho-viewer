@@ -2029,10 +2029,6 @@ void LLTextureFetchWorker::onCompleted(LLCore::HttpHandle handle, LLCore::HttpRe
                               << " host: " << ibasho::urlHost(mUrl) << LL_ENDL; // Ibasho: the host
         }
     }
-    if (mFTType != FTT_MAP_TILE) // Ibasho: counted for textureStats
-    {
-        ibasho::noteTextureDownload(mUrl, (bool)status, status ? std::string() : status.toTerseString() + " " + reason);
-    }
     else
     {
         // A warning about partial (HTTP 206) data.  Some grid services
@@ -2043,6 +2039,10 @@ void LLTextureFetchWorker::onCompleted(LLCore::HttpHandle handle, LLCore::HttpRe
         static const LLCore::HttpStatus par_status(HTTP_PARTIAL_CONTENT);
 
         partial = (par_status == status);
+    }
+    if (mFTType != FTT_MAP_TILE) // Ibasho: counted for textureStats, after the if/else above
+    {
+        ibasho::noteTextureDownload(mUrl, (bool)status, status ? std::string() : status.toTerseString() + " " + reason);
     }
 
     S32BytesImplicit data_size = callbackHttpGet(response, partial, success);
