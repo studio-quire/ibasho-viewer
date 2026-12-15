@@ -25,7 +25,8 @@
  * $/LicenseInfo$
  *
  * Modified for Ibasho (2026-11-02, 2026-11-03): a texture budget that holds (IbashoTextureBudget), avatar
- * bakes included. Changes are marked "Ibasho".
+ * bakes included; (2026-12-15) each texture given up on counted for IbashoAgent textureStats, with the host it
+ * was asked of in the warning. Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
@@ -2294,9 +2295,15 @@ void LLViewerFetchedTexture::setIsMissingAsset(bool is_missing)
     }
     if (is_missing)
     {
+        if (getFTType() != FTT_MAP_TILE) // Ibasho: counted for textureStats
+        {
+            ibasho::noteTextureMissing(mUrl, mLastHttpGetStatus ? std::string()
+                                       : mLastHttpGetStatus.toTerseString() + " " + mLastHttpGetStatus.toString());
+        }
         if (mUrl.empty())
         {
-            LL_WARNS() << mID << ": Marking image as missing" << LL_ENDL;
+            LL_WARNS() << mID << ": Marking image as missing (asked of " << ibasho::regionAssetHost() << ")"
+                       << LL_ENDL; // Ibasho: the host it was asked of
         }
         else
         {

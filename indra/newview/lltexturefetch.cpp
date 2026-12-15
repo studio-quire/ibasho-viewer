@@ -22,6 +22,9 @@
  *
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
+ *
+ * Modified for Ibasho (2026-12-15): each download's outcome counted by host for IbashoAgent textureStats, and the
+ * host in the failure warning. Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
@@ -63,6 +66,7 @@
 #include "bufferstream.h"
 #include "llcorehttputil.h"
 #include "llhttpretrypolicy.h"
+#include "ibashohooks.h" // Ibasho
 
 LLTrace::CountStatHandle<F64> LLTextureFetch::sCacheHit("texture_cache_hit");
 LLTrace::CountStatHandle<F64> LLTextureFetch::sCacheAttempt("texture_cache_attempt");
@@ -2021,8 +2025,13 @@ void LLTextureFetchWorker::onCompleted(LLCore::HttpHandle handle, LLCore::HttpRe
         if (mFTType != FTT_MAP_TILE) // missing map tiles are normal, don't complain about them.
         {
             LL_WARNS(LOG_TXT) << "CURL GET FAILED, status: " << status.toTerseString()
-                              << " reason: " << reason << LL_ENDL;
+                              << " reason: " << reason
+                              << " host: " << ibasho::urlHost(mUrl) << LL_ENDL; // Ibasho: the host
         }
+    }
+    if (mFTType != FTT_MAP_TILE) // Ibasho: counted for textureStats
+    {
+        ibasho::noteTextureDownload(mUrl, (bool)status, status ? std::string() : status.toTerseString() + " " + reason);
     }
     else
     {

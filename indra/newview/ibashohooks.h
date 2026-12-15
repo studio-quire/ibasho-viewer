@@ -113,8 +113,15 @@ namespace ibasho
     // avatar bakes and my avatar's textures at most 512, the world's at most RenderMaxTextureResolution, even
     // where a loaded callback asks for more. 0 otherwise.
     S32 textureDiscardFloor(S32 boost, S32 full_width, S32 full_height);
-    // IbashoAgent textureStats: where texture memory goes.
+    // IbashoAgent textureStats: where texture memory goes, and whether textures arrive.
     LLSD textureStats(const LLSD& data);
+    // For textureStats: each texture download's outcome by the host it was asked of (from the fetch thread), and
+    // each texture the viewer gives up on (url empty: the region's asset service), with the failure's status.
+    void noteTextureDownload(const std::string& url, bool ok, const std::string& failure);
+    void noteTextureMissing(const std::string& url, const std::string& failure);
+    // The host of a URL, or "" ([scheme://][user@]host[:port][/...]); the host of the region's asset service.
+    std::string urlHost(const std::string& url);
+    std::string regionAssetHost();
 }
 
 #endif

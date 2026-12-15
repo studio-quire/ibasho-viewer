@@ -4,8 +4,8 @@
  *         with a lower one while no LEAP plugin is asking anything, no web browser plugin, a
  *         texture budget that holds (avatar bakes held to 512 within it), and memory given back to the
  *         system now and then. Each is a setting, off by default; Ibasho's tools set them. And where
- *         texture memory goes (IbashoAgent textureStats).
- *         Written by Claude Opus 5.5, 2026-11-02 and 2026-11-03.
+ *         texture memory goes, and whether textures arrive at all (IbashoAgent textureStats).
+ *         Written by Claude Opus 5.5, 2026-11-02, 2026-11-03 and 2026-12-15.
  *
  * $LicenseInfo:firstyear=2026&license=viewerlgpl$
  * Ibasho viewer source code: an addition to the Second Life Viewer Source Code
@@ -39,8 +39,11 @@
 #include "lltimer.h"
 #include "llvertexbuffer.h"
 #include "llviewercontrol.h"
+#include "llviewerregion.h"
 #include "llviewertexture.h"
 #include "llviewertexturelist.h"
+
+#include <mutex>
 
 #if LL_LINUX
 #include <malloc.h>
@@ -151,6 +154,64 @@ S32 textureDiscardFloor(S32 boost, S32 full_width, S32 full_height)
     return floor;
 }
 
+// Whether textures arrive. Counting the texture list can't say: a texture that was asked for and never came stays
+// in it. So downloads are counted where each one completes, by the host it was asked of, and textures where the
+// viewer gives up on them (marks them missing), with why. Map tiles are left out, as missing ones are normal.
+namespace
+{
+struct Download { S32 ok = 0, failed = 0; std::map<std::string, S32> failures; };
+struct Missing { S32 count = 0; std::map<std::string, S32> reasons; };
+std::mutex sTallyMutex;
+std::map<std::string, Download> sDownloads;
+std::map<std::string, Missing> sMissing;
+S32 sMissingCount = 0;
+}
+
+std::string urlHost(const std::string& url)
+{
+    size_t start = url.find("://");
+    start = start == std::string::npos ? 0 : start + 3;
+    size_t end = url.find_first_of("/?#", start);
+    std::string authority = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    size_t at = authority.rfind('@');
+    if (at != std::string::npos)
+        authority = authority.substr(at + 1);
+    size_t colon = authority.rfind(':');
+    if (colon != std::string::npos && authority.find(']') == std::string::npos)
+        authority = authority.substr(0, colon);
+    return authority;
+}
+
+std::string regionAssetHost()
+{
+    LLViewerRegion* region = gAgent.getRegion();
+    return urlHost(region ? region->getViewerAssetUrl() : std::string());
+}
+
+void noteTextureDownload(const std::string& url, bool ok, const std::string& failure)
+{
+    std::string host = urlHost(url);
+    std::lock_guard<std::mutex> lock(sTallyMutex);
+    Download& d = sDownloads[host];
+    if (ok)
+        d.ok++;
+    else
+    {
+        d.failed++;
+        d.failures[failure]++;
+    }
+}
+
+void noteTextureMissing(const std::string& url, const std::string& failure)
+{
+    std::string host = url.empty() ? regionAssetHost() : urlHost(url);
+    std::lock_guard<std::mutex> lock(sTallyMutex);
+    sMissingCount++;
+    Missing& m = sMissing[host];
+    m.count++;
+    m.reasons[failure.empty() ? "no download failure (an oversized or undecodable image)" : failure]++;
+}
+
 // Where the texture memory goes, for finding why a budget doesn't hold: the viewer's own totals and bias, then
 // the fetched textures grouped by boost level (bytes of each one's GL image at its current discard level, its
 // raw copies in memory), and the largest few. MB are real ones, not the doubled count the budget is measured in.
@@ -252,6 +313,34 @@ LLSD textureStats(const LLSD& data)
     for (size_t i = 0; i < biggest.size() && (S32)i < top; ++i)
         big.append(biggest[i].info);
     out["biggest"] = big;
+
+    std::lock_guard<std::mutex> lock(sTallyMutex);
+    LLSD downloads = LLSD::emptyMap();
+    for (const auto& [host, d] : sDownloads)
+    {
+        LLSD e;
+        e["ok"] = d.ok;
+        e["failed"] = d.failed;
+        LLSD failures = LLSD::emptyMap();
+        for (const auto& [status, n] : d.failures)
+            failures[status] = n;
+        e["failures"] = failures;
+        downloads[host] = e;
+    }
+    out["downloads"] = downloads;
+    out["missing_count"] = sMissingCount;
+    LLSD missing = LLSD::emptyMap();
+    for (const auto& [host, m] : sMissing)
+    {
+        LLSD e;
+        e["count"] = m.count;
+        LLSD reasons = LLSD::emptyMap();
+        for (const auto& [reason, n] : m.reasons)
+            reasons[reason] = n;
+        e["reasons"] = reasons;
+        missing[host] = e;
+    }
+    out["missing_by_host"] = missing;
     return out;
 }
 

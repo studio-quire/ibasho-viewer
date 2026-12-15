@@ -1303,7 +1303,10 @@ public:
         add("textureStats",
             "Where texture memory goes: the viewer's totals and discard bias, the fetched textures by boost level\n"
             "(count, MB at their current discard level, raw copies, faceless, on screen, by size), and the\n"
-            "[\"top\"] (15, at most 200) largest. MB are real bytes, not the budget's doubled count.",
+            "[\"top\"] (15, at most 200) largest. MB are real bytes, not the budget's doubled count. And whether\n"
+            "textures arrive, since the viewer started: [\"downloads\"] by host {ok, failed, failures: {status: n}}, and\n"
+            "[\"missing_count\"], the textures given up on, with [\"missing_by_host\"] {count, reasons}. Map tiles\n"
+            "aren't counted.",
             [](const LLSD& data) { Response response(ibasho::textureStats(data), data); });
         add("getHidden",
             "Avatar hiding state: {mode, ids, except, in_snapshots, hidden_now: [avatar ids hidden at the\n"
