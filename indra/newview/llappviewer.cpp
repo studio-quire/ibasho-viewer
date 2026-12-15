@@ -26,7 +26,8 @@
  * Modified for Ibasho (2026-10-22, 2026-10-23, 2026-11-02): the app folder is named Ibasho; the splash
  * text uses the app name; no update checks with Linden Lab's update service; no LibVLC; the window never
  * takes focus by itself (IbashoNoActivate, set up before the splash); a hook for the frame rate cap
- * (IbashoMaxFPS, IbashoIdleFPS). Changes are marked "Ibasho".
+ * (IbashoMaxFPS, IbashoIdleFPS); (2026-12-15) the texture cache version raised, to clear caches Ibasho 0.2.5.45
+ * filled with textures cut short. Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
@@ -4637,7 +4638,9 @@ U32 LLAppViewer::getTextureCacheVersion()
     // 2021-03-10 Bumping up by one to help obviate texture cache issues with
     //            Simple Cache Viewer - see SL-14985 for more information
     //const U32 TEXTURE_CACHE_VERSION = 8;
-    const U32 TEXTURE_CACHE_VERSION = 9;
+    // Ibasho 0.2.5.47: 10, so the texture cache is cleared once. Ibasho 0.2.5.45 kept most textures it downloaded
+    // as their first piece marked complete, and a cache entry marked complete is never fetched again.
+    const U32 TEXTURE_CACHE_VERSION = 10;
 
     return TEXTURE_CACHE_VERSION ;
 }
