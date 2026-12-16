@@ -209,7 +209,7 @@ void noteTextureMissing(const std::string& url, const std::string& failure)
     sMissingCount++;
     Missing& m = sMissing[host];
     m.count++;
-    m.reasons[failure.empty() ? "no download failure (an oversized or undecodable image)" : failure]++;
+    m.reasons[failure.empty() ? "no HTTP failure recorded" : failure]++;
 }
 
 // Where the texture memory goes, for finding why a budget doesn't hold: the viewer's own totals and bias, then
