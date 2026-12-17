@@ -1308,6 +1308,14 @@ public:
             "[\"missing_count\"], the textures given up on, with [\"missing_by_host\"] {count, reasons}. Map tiles\n"
             "aren't counted.",
             [](const LLSD& data) { Response response(ibasho::textureStats(data), data); });
+        add("linkStats",
+            "How the connection to my region and its neighbours fares, empty when not in world. [\"region\"] and each of\n"
+            "[\"neighbours\"]: {name, host, udp: {circuit, quiet_s (since anything came from it), ping_answered_s,\n"
+            "gives_up_s (with no ping answered), ping_ms, unacked, unacked_bytes, packets_in, packets_out, packets_lost,\n"
+            "unacknowledged: {message: n} (reliable messages that ran out of retries)}, event_queue: {state (polling,\n"
+            "ended, gave_up, none), answers, failures, in_a_row, last_answer_s, last_failure, last_failure_s,\n"
+            "last_failure_held_s, give_up_at, waits_left_s}}; [\"resent\"], reliable messages sent again, all regions.",
+            [](const LLSD& data) { Response response(ibasho::linkStats(data), data); });
         add("getHidden",
             "Avatar hiding state: {mode, ids, except, in_snapshots, hidden_now: [avatar ids hidden at the\n"
             "moment], shown_now: [the other avatars the viewer knows of, not me]}.",

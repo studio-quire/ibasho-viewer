@@ -22,6 +22,9 @@
  *
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
+ *
+ * Modified for Ibasho (2026-12-17): each poll's answers and failures counted by region for IbashoAgent
+ * linkStats, with the retry waits left before the viewer gives up. Changes are marked "Ibasho".
  */
 
 #include "llviewerprecompiledheaders.h"
@@ -39,6 +42,7 @@
 #include "lleventcoro.h"
 #include "llcorehttputil.h"
 #include "lleventfilter.h"
+#include "ibashohooks.h" // Ibasho
 
 namespace LLEventPolling
 {
@@ -156,6 +160,8 @@ namespace Details
         LL_DEBUGS("LLEventPollImpl") << " <" << counter << "> entering coroutine." << LL_ENDL;
 
         mAdapter = httpAdapter;
+        ibasho::noteEventPollStart(mSenderIp, counter); // Ibasho: counted for linkStats
+        bool gave_up = false; // Ibasho
 
         // This is a loop with its own waitToRetry implementation,
         // so disable retries.
@@ -224,6 +230,7 @@ namespace Details
                         // - RFC - standard 502 - 504 http status codes
                         LL_DEBUGS("LLEventPollImpl") << "No events, from: " << mSenderIp <<" status: " << (S32)status.getStatus() << LL_ENDL;
                         errorCount = 0;
+                        ibasho::noteEventPollAnswer(mSenderIp, counter); // Ibasho
                         continue;
                     }
                 }
@@ -246,6 +253,17 @@ namespace Details
                     LL_WARNS("LLEventPollImpl") << "<" << counter << "> Error result from LLCoreHttpUtil::HttpCoroHandler. Code "
                         << status.toTerseString() << ": '" << httpResults["message"] << "'" << LL_ENDL;
                 }
+
+                // Ibasho: the failure counted for linkStats, with how long the request was out and the retry waits
+                // still ahead before the viewer gives up (this one's included)
+                F32 waits_left = 0.f;
+                for (S32 k = errorCount; k < MAX_EVENT_POLL_ERRORS; ++k)
+                {
+                    waits_left += EVENT_POLL_ERROR_RETRY_SECONDS + k * EVENT_POLL_ERROR_RETRY_SECONDS_INC;
+                }
+                ibasho::noteEventPollFailure(mSenderIp, counter, status.toTerseString() + " " + status.toString(),
+                                             message_time.getElapsedTimeF64().value(), errorCount + 1,
+                                             MAX_EVENT_POLL_ERRORS + 1, waits_left);
 
                 if (errorCount < MAX_EVENT_POLL_ERRORS)
                 {   // An unanticipated error has been received from our poll
@@ -275,6 +293,7 @@ namespace Details
                     // They are essentially disconnected from the region even though some things may still work.
                     // Since things won't get better until they relog we force a disconnect now.
                     mDone = true;
+                    gave_up = true; // Ibasho
 
                     // *NOTE:Mani - The following condition check to see if this failing event poll
                     // is attached to the Agent's main region. If so we disconnect the viewer.
@@ -294,6 +313,7 @@ namespace Details
             }
 
             errorCount = 0;
+            ibasho::noteEventPollAnswer(mSenderIp, counter); // Ibasho
 
             if (!result.isMap() ||
                 !result.has("events") ||
@@ -380,6 +400,7 @@ namespace Details
                 }
             }
         }
+        ibasho::noteEventPollEnd(mSenderIp, counter, gave_up); // Ibasho
         LL_DEBUGS("LLEventPollImpl") << " <" << counter << "> Leaving coroutine." << LL_ENDL;
     }
 

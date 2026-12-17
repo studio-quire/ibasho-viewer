@@ -4,8 +4,9 @@
  *         with a lower one while no LEAP plugin is asking anything, no web browser plugin, a
  *         texture budget that holds (avatar bakes held to 512 within it), and memory given back to the
  *         system now and then. Each is a setting, off by default; Ibasho's tools set them. And where
- *         texture memory goes, and whether textures arrive at all (IbashoAgent textureStats).
- *         Written by Claude Opus 5.5, 2026-11-02, 2026-11-03 and 2026-12-15.
+ *         texture memory goes, and whether textures arrive at all (IbashoAgent textureStats); and how the
+ *         connection to the region fares (IbashoAgent linkStats).
+ *         Written by Claude Opus 5.5, 2026-11-02, 2026-11-03, 2026-12-15 and 2026-12-17.
  *
  * $LicenseInfo:firstyear=2026&license=viewerlgpl$
  * Ibasho viewer source code: an addition to the Second Life Viewer Source Code
@@ -31,6 +32,7 @@
 #include "ibashohooks.h"
 
 #include "llagent.h"
+#include "llcircuit.h"
 #include "llface.h"
 #include "llimagegl.h"
 #include "llleap.h"
@@ -42,6 +44,8 @@
 #include "llviewerregion.h"
 #include "llviewertexture.h"
 #include "llviewertexturelist.h"
+#include "llworld.h"
+#include "message.h"
 
 #include <mutex>
 
@@ -341,6 +345,166 @@ LLSD textureStats(const LLSD& data)
         missing[host] = e;
     }
     out["missing_by_host"] = missing;
+    return out;
+}
+
+// How the connection to the region fares. A region talks to the viewer two ways: its UDP circuit (movement,
+// objects, chat and IMs both ways, and a ping each way every 5 s) and its event queue, an HTTP request the region
+// holds open until it has something to send (teleports, region crossings, group chat, land). The viewer gives up on
+// my region, and logs out with "This region may be experiencing trouble", when its circuit has had no ping answered
+// for 100 s (llstartup.cpp's circuit_timeout) or its event queue fails 16 times in a row (lleventpoll.cpp). Neither
+// was visible from outside: so each circuit's silence and its last answered ping, the reliable messages it never
+// acknowledged, and each event queue's failures in a row with the last one, for my region and its neighbours.
+namespace
+{
+constexpr F64 CIRCUIT_TIMEOUT = 100.;   // llstartup.cpp
+
+struct Poll
+{
+    S32 poll = 0, answers = 0, failures = 0, in_a_row = 0, give_up_at = 0;
+    std::string last_failure;
+    F64 last_failure_at = -1., last_failure_held = 0., last_answer_at = -1.;
+    F32 waits_left = 0.f;
+    bool ended = false, gave_up = false;
+};
+// The event poll's coroutines report from the main thread as far as can be seen, but they hand their work to the
+// main loop's queue as if they might not, so this is guarded anyway.
+std::mutex sPollMutex;
+std::map<std::string, Poll> sPolls;
+
+LLSD regionLink(LLViewerRegion* region, F64 now, F64 message_now)
+{
+    const LLHost& host = region->getHost();
+    std::string key = host.getIPandPort();
+    LLSD out;
+    out["name"] = region->getName();
+    out["host"] = key;
+
+    LLSD udp;
+    LLCircuitData* circuit = gMessageSystem->mCircuitInfo.findCircuit(host);
+    udp["circuit"] = circuit != nullptr;
+    if (circuit)
+    {
+        // A circuit's clock starts when it's made: before its first packet or answered ping, count from then.
+        F64 age = circuit->getAgeInSeconds();
+        F64 last_in = circuit->getLastPacketInTime().value();
+        udp["quiet_s"] = last_in > 0. ? llmin(message_now - last_in, age) : age;
+        auto answered = pingsAnswered().find(key);
+        udp["ping_answered_s"] = answered == pingsAnswered().end() ? age : llmin(message_now - answered->second, age);
+        udp["gives_up_s"] = CIRCUIT_TIMEOUT;
+        udp["ping_ms"] = (S32)circuit->getPingDelay().value();
+        udp["unacked"] = circuit->getUnackedPacketCount();
+        udp["unacked_bytes"] = circuit->getUnackedPacketBytes();
+        udp["packets_in"] = (S32)circuit->getPacketsIn();
+        udp["packets_out"] = (S32)circuit->getPacketsOut();
+        udp["packets_lost"] = (S32)circuit->getPacketsLost();
+    }
+    LLSD unacknowledged = LLSD::emptyMap();
+    auto sends = unacknowledgedSends().find(key);
+    if (sends != unacknowledgedSends().end())
+    {
+        for (const auto& [name, n] : sends->second)
+            unacknowledged[name] = n;
+    }
+    udp["unacknowledged"] = unacknowledged;
+    out["udp"] = udp;
+
+    LLSD queue;
+    std::lock_guard<std::mutex> lock(sPollMutex);
+    auto it = sPolls.find(key);
+    if (it == sPolls.end())
+    {
+        queue["state"] = "none";
+    }
+    else
+    {
+        const Poll& p = it->second;
+        queue["state"] = p.gave_up ? "gave_up" : p.ended ? "ended" : "polling";
+        queue["answers"] = p.answers;
+        queue["failures"] = p.failures;
+        queue["in_a_row"] = p.in_a_row;
+        if (p.last_answer_at >= 0.)
+            queue["last_answer_s"] = now - p.last_answer_at;
+        if (p.last_failure_at >= 0.)
+        {
+            queue["last_failure"] = p.last_failure;
+            queue["last_failure_s"] = now - p.last_failure_at;
+            queue["last_failure_held_s"] = p.last_failure_held;
+        }
+        if (p.in_a_row)
+        {
+            queue["give_up_at"] = p.give_up_at;
+            queue["waits_left_s"] = p.waits_left;
+        }
+    }
+    out["event_queue"] = queue;
+    return out;
+}
+}
+
+void noteEventPollStart(const std::string& region_host, S32 poll)
+{
+    std::lock_guard<std::mutex> lock(sPollMutex);
+    Poll& p = sPolls[region_host];
+    p.poll = poll;
+    p.in_a_row = 0;
+    p.ended = p.gave_up = false;
+}
+
+void noteEventPollAnswer(const std::string& region_host, S32 poll)
+{
+    std::lock_guard<std::mutex> lock(sPollMutex);
+    Poll& p = sPolls[region_host];
+    if (p.poll != poll)
+        return;
+    p.answers++;
+    p.in_a_row = 0;
+    p.last_answer_at = LLTimer::getElapsedSeconds();
+}
+
+void noteEventPollFailure(const std::string& region_host, S32 poll, const std::string& failure, F64 held_s,
+                          S32 in_a_row, S32 give_up_at, F32 waits_left_s)
+{
+    std::lock_guard<std::mutex> lock(sPollMutex);
+    Poll& p = sPolls[region_host];
+    if (p.poll != poll)
+        return;
+    p.failures++;
+    p.in_a_row = in_a_row;
+    p.give_up_at = give_up_at;
+    p.waits_left = waits_left_s;
+    p.last_failure = failure;
+    p.last_failure_held = held_s;
+    p.last_failure_at = LLTimer::getElapsedSeconds();
+}
+
+void noteEventPollEnd(const std::string& region_host, S32 poll, bool gave_up)
+{
+    std::lock_guard<std::mutex> lock(sPollMutex);
+    Poll& p = sPolls[region_host];
+    if (p.poll != poll)
+        return;
+    p.ended = true;
+    p.gave_up = gave_up;
+}
+
+LLSD linkStats(const LLSD&)
+{
+    LLSD out;
+    LLViewerRegion* here = gAgent.getRegion();
+    if (!here || !gMessageSystem)
+        return out;
+    F64 now = LLTimer::getElapsedSeconds();
+    F64 message_now = LLMessageSystem::getMessageTimeSeconds().value();
+    out["region"] = regionLink(here, now, message_now);
+    LLSD neighbours = LLSD::emptyArray();
+    for (LLViewerRegion* region : LLWorld::getInstance()->getRegionList())
+    {
+        if (region != here)
+            neighbours.append(regionLink(region, now, message_now));
+    }
+    out["neighbours"] = neighbours;
+    out["resent"] = (S32)gMessageSystem->mResentPackets;
     return out;
 }
 

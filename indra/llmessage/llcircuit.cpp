@@ -22,6 +22,9 @@
  *
  * Linden Research, Inc., 945 Battery Street, San Francisco, CA  94111  USA
  * $/LicenseInfo$
+ *
+ * Modified for Ibasho (2026-12-17): when each circuit's ping was last answered, and the reliable messages that
+ * ran out of retries by name, kept for IbashoAgent linkStats. Changes are marked "Ibasho".
  */
 
 #include "linden_common.h"
@@ -63,6 +66,28 @@ const S32 PING_RELEASE_BLOCK = 2;   // How many pings behind we have to be to co
 const F32Seconds TARGET_PERIOD_LENGTH(5.f);
 const F32Seconds LL_DUPLICATE_SUPPRESSION_TIMEOUT(60.f); //this can be long, as time-based cleanup is
                                                     // only done when wrapping packetids, now...
+
+// Ibasho: by each circuit's host (ip:port), the message time its ping was last answered, and the reliable messages
+// that ran out of retries without an acknowledgement, by name. Read by IbashoAgent linkStats, on the main thread
+// like the rest of the message system; newview's ibashohooks.h declares them again, so llmessage's headers stay
+// as they were.
+namespace ibasho
+{
+    std::map<std::string, F64>& pingsAnswered();
+    std::map<std::string, std::map<std::string, S32>>& unacknowledgedSends();
+
+    std::map<std::string, F64>& pingsAnswered()
+    {
+        static std::map<std::string, F64> answered;
+        return answered;
+    }
+
+    std::map<std::string, std::map<std::string, S32>>& unacknowledgedSends()
+    {
+        static std::map<std::string, std::map<std::string, S32>> sends;
+        return sends;
+    }
+}
 
 LLCircuitData::LLCircuitData(const LLHost &host, TPACKETID in_id,
                              const F32Seconds circuit_heartbeat_interval, const F32Seconds circuit_timeout)
@@ -394,6 +419,8 @@ S32 LLCircuitData::resendUnackedPackets(const F64Seconds now)
             //  LL_INFOS() << "Packet name " << packetp->mMessageName << LL_ENDL;
             //}
             gMessageSystem->mFailedResendPackets++;
+            ibasho::unacknowledgedSends()[mHost.getIPandPort()]
+                [packetp->mMessageName ? packetp->mMessageName : "unnamed"]++; // Ibasho: for linkStats
 
             if(gMessageSystem->mVerboseLog)
             {
@@ -1275,6 +1302,7 @@ void LLCircuitData::pingTimerStop(const U8 ping_id)
         mt_secs = LLMessageSystem::getMessageTimeSeconds(true);
     }
     mLastPingReceivedTime = mt_secs;
+    ibasho::pingsAnswered()[mHost.getIPandPort()] = mt_secs.value(); // Ibasho: for linkStats
 
     // If ping is longer than 1 second, we'll get sequence deltas in the ping.
     // Approximate by assuming each ping counts for 1 second (slightly low, probably)

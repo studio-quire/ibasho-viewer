@@ -122,6 +122,22 @@ namespace ibasho
     // The host of a URL, or "" ([scheme://][user@]host[:port][/...]); the host of the region's asset service.
     std::string urlHost(const std::string& url);
     std::string regionAssetHost();
+    // IbashoAgent linkStats: how the connection to my region and its neighbours fares, UDP and event queue.
+    LLSD linkStats(const LLSD& data);
+    // For linkStats, from lleventpoll.cpp: each event poll's start, answers (events, or none in the time the region
+    // holds a request), failures and end, by the region's host (ip:port). `poll` tells a region's polls apart, so
+    // a stopped one finishing late doesn't count against the next. A failure is the in_a_row'th of give_up_at, the
+    // request having been out held_s, with waits_left_s of retry waits still ahead before the viewer gives up.
+    void noteEventPollStart(const std::string& region_host, S32 poll);
+    void noteEventPollAnswer(const std::string& region_host, S32 poll);
+    void noteEventPollFailure(const std::string& region_host, S32 poll, const std::string& failure, F64 held_s,
+                              S32 in_a_row, S32 give_up_at, F32 waits_left_s);
+    void noteEventPollEnd(const std::string& region_host, S32 poll, bool gave_up);
+    // Kept in llmessage's llcircuit.cpp (declared there too, so llmessage's headers stay as they were), by circuit
+    // host (ip:port): the message time each circuit's ping was last answered, and the reliable messages that ran
+    // out of retries without an acknowledgement, by name.
+    std::map<std::string, F64>& pingsAnswered();
+    std::map<std::string, std::map<std::string, S32>>& unacknowledgedSends();
 }
 
 #endif
