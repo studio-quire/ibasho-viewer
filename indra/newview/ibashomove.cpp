@@ -451,6 +451,11 @@ void move(const LLSD& data)
     });
 }
 
+bool moving()
+{
+    return sActive;
+}
+
 void stopMove(const LLSD& data)
 {
     bool was = sActive;

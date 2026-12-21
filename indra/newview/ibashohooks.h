@@ -57,6 +57,8 @@ namespace ibasho
     bool callMicOn();
     // IbashoAgent follow (ibashomove.cpp) ends when something else takes over the avatar's walking.
     void endFollow(const std::string& reason);
+    // An IbashoAgent move is holding the movement controls.
+    bool moving();
 
     // Read the message currently being handled; called from LLSelectMgr's handlers.
     void onObjectProperties(LLMessageSystem* msg, S32 block);

@@ -80,8 +80,8 @@ void trimMemory()
 void limitFrameRate()
 {
     // Software rendering takes every core it's given, so a frame rate cap is what leaves the machine's CPU to
-    // the agent's other work. While nothing has asked the viewer anything for a while (and it isn't walking
-    // or teleporting), the idle rate applies: the first request after a quiet spell waits up to one idle
+    // the agent's other work. While nothing has asked the viewer anything for a while (and it isn't walking,
+    // moving or teleporting), the idle rate applies: the first request after a quiet spell waits up to one idle
     // frame, and the ones after it run at the full rate.
     static LLCachedControl<F32> max_fps(gSavedSettings, "IbashoMaxFPS", 0.f);
     static LLCachedControl<F32> idle_fps(gSavedSettings, "IbashoIdleFPS", 0.f);
@@ -93,7 +93,7 @@ void limitFrameRate()
     if (idle_fps > 0.f && (fps <= 0.f || idle_fps < fps)
         && LLStartUp::getStartupState() == STATE_STARTED
         && now - LLLeap::lastRequestSeconds() > idle_after
-        && !gAgent.getAutoPilot()
+        && !gAgent.getAutoPilot() && !moving()
         && gAgent.getTeleportState() == LLAgent::TELEPORT_NONE)
     {
         fps = idle_fps;
