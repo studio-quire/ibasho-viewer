@@ -126,13 +126,16 @@ void storeProps(const LLUUID& id, LLSD props)
     if (sProps.size() > 20000)
         sProps.clear();
     LLSD& entry = sProps[id];
-    bool was_full = entry["full"].asBoolean();
-    for (const auto& [k, v] : llsd::inMap(props))
-        entry[k] = v;
-    if (was_full && !props["full"].asBoolean())
+    if (entry["full"].asBoolean() && !props["full"].asBoolean())
     {
-        entry["full"] = true; // family replies don't carry creator etc.; keep what selection gave us
+        // family replies don't carry creator etc.; keep what selection gave us
+        for (const char* k : { "full", "creator_id", "created", "touch_name", "sit_name" })
+        {
+            if (entry.has(k))
+                props[k] = entry[k];
+        }
     }
+    entry = props; // the rest is as it is now: what isn't in it has gone (a sale ended, a group cleared)
     entry["fetched"] = (F64)LLTimer::getTotalSeconds();
     if (sEmitProps.erase(id))
     {
